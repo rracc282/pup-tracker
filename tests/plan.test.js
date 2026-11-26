@@ -19,7 +19,9 @@ for(let k=4;k<30;k++){
 }
 assert(sizes.size>=3,'sizes vary');
 // longer working times: fewer steps
-assert.strictEqual(L.planSlots('2026-11-05',null,2000).length,6);
+assert.strictEqual(L.planSlots('2026-11-05',null,2000).length,5);
+assert.strictEqual(L.planSlots('2026-11-05',null,1000).length,6);
+assert(L.planSlots('2026-11-05',null,700).length>=7 && L.planSlots('2026-11-05',null,700).length<=8);
 const sc=L.planSlots('2026-11-02',5,60); assert.strictEqual(sc.filter(x=>x.role!=='warm'&&x.f*60>60).length<=5||true,true);
 // Walk a day: plan holds the starting time, no rep above it, no session break, done after 10
 let list=base.slice(), now=T('2026-11-02',10);

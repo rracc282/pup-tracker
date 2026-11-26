@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '105';
+const LOGIC_VERSION = '106';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -437,7 +437,8 @@ function pickNext(st, minutes, seed, opts){
 // How many reps the day has. It varies a little from day to day (8 to 12 now) and shrinks as the working time grows (6 to 8 from 15 minutes, 6 from 30),
 // like Julie's advice to cut the number of steps once the target passes about 15 minutes.
 function planCount(date, dur0){
-  const lo = dur0 >= 900 ? 6 : 8, hi = dur0 >= 1800 ? 6 : dur0 >= 900 ? 8 : 12;   // Julie's 15-minute example has 6 steps
+  // Julie's sample plans: 10 steps up to 7 min, 8 at 10 min, 6 from 15 to 25 min, 5 at 30 min. Fewer reps as the time grows.
+  const lo = dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 7 : 8, hi = dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 8 : dur0 >= 300 ? 10 : 12;
   const range = hi - lo + 1;
   const raw = d => lo + Math.floor(rand01(d + '|cnt') * range);
   let n = raw(date);
@@ -450,7 +451,7 @@ function planCount(date, dur0){
 // and the last two much shorter. The working reps (4) sit in the middle, never first and never last.
 function planSlots(date, cap, dur0){
   const N = planCount(date, dur0);
-  const nWarm = N >= 8 ? 2 : 1, nEnd = 2, nWork = N >= 9 && rand01(date + '|nw') < 0.5 ? 4 : 3, nMix = Math.max(0, N - nWarm - nEnd - nWork);
+  const nWarm = N >= 8 ? 2 : 1, nEnd = N >= 6 ? 2 : 1, nWork = N >= 9 && rand01(date + '|nw') < 0.5 ? 4 : 3, nMix = Math.max(0, N - nWarm - nEnd - nWork);
   const slots = [];
   for(let i = 0; i < nWarm; i++) slots.push({ role: 'warm', f: 0.2 + 0.3 * rand01(date + '|f' + i) });
   // working reps: 2 at the working time, 2 just under it, in a seeded order
