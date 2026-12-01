@@ -90,4 +90,13 @@ console.log('asleep slot ok');
   const up2=L.DUR[L.stateFrom(b50.concat(blip),'home','2026-11-03').level];
   assert(up/50>=1.13,'clean day: '+up); assert(up2/50>=1.07&&up2/50<=1.10,'blip day, 3 good: '+up2);
 }
+// Stress signs on a working rep (from 2 Dec): still a good rep, smaller step-up; before that date unchanged
+{
+  const i=L.DUR.findIndex((x,k)=>k>=13&&x>=50);
+  const b50=[{id:'b1',kind:'baseline',place:'home',date:'2026-10-31',createdAt:T('2026-10-31',8),level:i,from:0,outcome:'baseline',v:3}];
+  const mk=d=>[dep(d,i,'calm',T(d,10)),dep(d,i,'calm',T(d,10)+18e4),dep(d,i,'alert',T(d,10)+36e4)];
+  const after=L.DUR[L.stateFrom(b50.concat(mk('2026-12-03')),'home','2026-12-04').level]/50;
+  assert(after>=1.07&&after<=1.10,'signs day still steps up ~8%: '+after);
+  assert.strictEqual(L.stateFrom(b50.concat(mk('2026-11-03')),'home','2026-11-04').level,i,'before 2 Dec: unchanged');
+}
 console.log('step-up size ok');

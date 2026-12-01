@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '107';
+const LOGIC_VERSION = '108';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -116,6 +116,7 @@ const CAP3_FROM = '2026-10-24';
 const RESTLESS_FROM = '2026-10-30';
 // From this day: one alert repeats the step, a second alert in a row makes the next rep easier (the count stays), a third in a row counts as a wobble.
 const ALERT2_FROM = '2026-10-30';
+const SIGNS_FROM = '2026-12-02';   // from here a working rep with stress signs ("Alert") still counts as a good rep for the day, and the step-up is the smaller one
 // From this day, on every departure step: she moves up once 5 reps at the working step are done and at least 4 of the last 5 were calm and awake.
 // A wobble, an alert or a calm rep while asleep is the one allowed slip. Repeat as long as needed.
 let WIN_FROM = '2026-10-31';
@@ -217,6 +218,7 @@ function computeState(depList, startLevel, asOf){
     } else if(oc === 'alert'){
       lastEvent = (e.date >= ALERT2_FROM && alertRun === 2) ? 'alert2' : 'alert';
       if(planRep) da[e.date] = 1;
+      if(planRep && hard && e.date >= SIGNS_FROM && !(e.tags||[]).includes('Asleep before')) dg[e.date] = (dg[e.date] || 0) + 1;   // stress signs do not hold the day back
       if(hard && e.date >= WIN_FROM && level >= FIRST_OUT){ win.push('n'); if(win.length > winSize(e.date)) win.shift(); run = win.filter(x => x === 'g').length; }
     } else if(oc === 'calm'){
       wob = 0; wobMin = null;
@@ -636,7 +638,8 @@ function coachMsg(ev, st){
     case 'restless': return st && st.restlessRun >= 2
       ? ['Restless again. Stop for now.', 'Two reps in a row started with her restless. Neither counts against her. Meet her needs first (a sniff walk, a chew, some play), then try again later when she settles on her own.']
       : ['She was restless before this rep.', 'It does not count against her and your count stays. Wait until she lies down and settles on her own before the next rep. If it happens again, stop for now.'];
-    case 'alert': return st && st.winOn ? ['Alert.', 'Quiet, but she showed early stress signs. It counts as one of the 5 reps but not as a calm one. Repeat this step. If it happens again, the next rep is easier.'] : ['Alert.', 'Quiet, but she showed early stress signs. This rep does not count and your count stays. Repeat this step. If it happens again, the next rep is easier.'];
+    case 'alert': if(st && st.planDay) return ['Stress signs.', 'Quiet, but she showed a sign (yawning, lip licking, water out of the blue, moving to the edge). The day carries on. A working rep like this still counts as good, and tomorrow\'s step-up is the smaller one (about 8%).'];
+      return st && st.winOn ? ['Alert.', 'Quiet, but she showed early stress signs. It counts as one of the 5 reps but not as a calm one. Repeat this step. If it happens again, the next rep is easier.'] : ['Alert.', 'Quiet, but she showed early stress signs. This rep does not count and your count stays. Repeat this step. If it happens again, the next rep is easier.'];
     case 'alert2': return ['Second alert in a row.', 'This rep does not count and your count stays. The next rep is easier, as a breather. A third alert in a row counts as a wobble.'];
     case 'wobble': if(st && st.fine && st.level >= FIRST_OUT) return [st.alertConv ? 'Third alert in a row.' : 'Wobble.', 'Her working time came down about a quarter, to ' + fmtSec(DUR[st.level]) + '. Repeat there for a few reps, and build back up slowly. This is what her edge looks like.'];
       return st && st.alertConv ? ['Third alert in a row.', 'That counts as a wobble: the count restarts and the next rep is easier. This is what her edge looks like.'] : ['Small wobble.', 'Repeat this step. This is what her edge looks like.'];
@@ -669,7 +672,7 @@ function fmtDay(iso){
 function hhmm(ms){ const d = new Date(ms); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
 const PLACE_LABEL = { home:'Home (Geneva)', zurich:'Zurich', other:'Elsewhere' };
 const DAY_NAME = { home:'Home day', sitter:'Sitter day', weekend:'Weekend', rest:'Rest day' };
-const OUT_LABEL = { calm:'Calm', alert:'Alert', mild:'Wobble', escalated:'Upset' };
+const OUT_LABEL = { calm:'Calm', alert:'Stress signs', mild:'Wobble', escalated:'Upset' };
 
 // ---------- watch-outs, weekly comparison, progress line ----------
 function dateAdd(ds, n){ const d = new Date(ds + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -773,7 +776,7 @@ function buildSummary(entries, days, date, place){
     const sp = stateFrom(live, p, date);
     L.push('- ' + (PLACE_LABEL[p] || p) + (p === place ? ' (today)' : '') + ': ' + stepLabel(sp.level) + (sp.level < FIRST_OUT ? ' (step ' + (sp.level + 1) + ' of 13)' : '') + ', ' + runText(sp) + (sp.level === GATE ? ', on ' + sp.runDays + ' of ' + GATE_DAYS + ' days needed' : '') + '.');
   });
-  L.push('Today: ' + dayDeps.length + ' reps (' + c + ' calm, ' + al + ' alert, ' + w + ' wobble, ' + u + ' upset), ' + rests.length + ' rest blocks' + (rests.length ? ' (' + rests.map(r => (r.minutes != null ? r.minutes : '?') + ' min ' + (OUT_LABEL[r.outcome] || '')).join(', ') + ')' : '') + ', alone time: ' + (alone.length ? alone.map(a => a.minutes + ' min ' + (OUT_LABEL[a.outcome] || '') + (a.trazodone ? ' (trazodone given)' : '')).join(', ') : 'none') + '.');
+  L.push('Today: ' + dayDeps.length + ' reps (' + c + ' calm, ' + al + ' stress signs, ' + w + ' wobble, ' + u + ' upset), ' + rests.length + ' rest blocks' + (rests.length ? ' (' + rests.map(r => (r.minutes != null ? r.minutes : '?') + ' min ' + (OUT_LABEL[r.outcome] || '')).join(', ') + ')' : '') + ', alone time: ' + (alone.length ? alone.map(a => a.minutes + ' min ' + (OUT_LABEL[a.outcome] || '') + (a.trazodone ? ' (trazodone given)' : '')).join(', ') : 'none') + '.');
   const cuesOf = d => { const c = live.find(e => e.kind === 'cues' && e.date === d); return c ? (c.count || 0) : 0; };
   const anyCues = live.some(e => e.kind === 'cues' && (e.count || 0) > 0);
   if(anyCues) L.push('Cues without leaving today (coat, keys, bag, door, no departure): ' + cuesOf(date) + '.');
@@ -836,7 +839,7 @@ function buildSummary(entries, days, date, place){
       const o = info[k];
       if(o.calm + o.alert + o.mild + o.esc === 0) return;
       const ds = Object.keys(o.days).sort().map(d => d.slice(8) + '/' + d.slice(5, 7) + (o.days[d] > 1 ? ' x' + o.days[d] : '')).join(', ');
-      hist.push('   ' + stepLabel(k) + ': ' + o.calm + ' calm, ' + (o.alert ? o.alert + ' alert, ' : '') + o.mild + ' wobble, ' + o.esc + ' upset' + (ds ? ' · days ' + ds : '') + (o.cleared ? ' · moved on ' + o.cleared.slice(8) + '/' + o.cleared.slice(5, 7) : (k === lvs[lvs.length - 1] ? ' · working step now' : '')));
+      hist.push('   ' + stepLabel(k) + ': ' + o.calm + ' calm, ' + (o.alert ? o.alert + ' stress signs, ' : '') + o.mild + ' wobble, ' + o.esc + ' upset' + (ds ? ' · days ' + ds : '') + (o.cleared ? ' · moved on ' + o.cleared.slice(8) + '/' + o.cleared.slice(5, 7) : (k === lvs[lvs.length - 1] ? ' · working step now' : '')));
     });
   });
   if(hist.length){
@@ -847,4 +850,4 @@ function buildSummary(entries, days, date, place){
   return L.join('\n');
 }
 
-if(typeof module !== 'undefined') module.exports = { BASE_DUR, isCoarse, prevCoarse, nextCoarse, downCoarse, downRatio, countsAsHard, isFineDate, HARD_FRAC, DAY_RATIO, DUR, TOP, FIRST_OUT, LAST_CUE, QUICK_CEILING, TOTAL_CEILING, isQuick, STEP_NAMES, CUE_IDS, idOf, indexOfId, stepLabel, stepTag, stepEst, gapSec, fits, need, capFor, sortedByDate, computeState, depsFor, stateFrom, baselineFor, startFor, skippedRanges, barInfo, levelsAfter, rand01, pickNext, ceilingFor, cooldownMs, waitUntil, coachMsg, normalizeEntry, buildSummary, fmtSec, sessionCount, isTiny, restSec, SESSION_MIN, SESSION_MAX, sessionSizeFor, breakMinFor, isSessionStart, warmupPlan, restlessSkip, ALERT2_FROM, setWinFrom, setPlanFrom, planCount, upRung, planOn, planFor, planSlots, pickFor, pickPlanned, planView, WIN_SIZE, WIN_GOOD, runText, RESTLESS_FROM, RULES_V2_FROM, CLIMB_FROM, CAP3_FROM, LADDER_VER, shorterStep, GATE, GATE_DAYS, GATE_DAY_REPS, dateAdd, helpAlerts, windowStats, weekCompare, progressSeries };
+if(typeof module !== 'undefined') module.exports = { BASE_DUR, isCoarse, prevCoarse, nextCoarse, downCoarse, downRatio, countsAsHard, isFineDate, HARD_FRAC, DAY_RATIO, DUR, TOP, FIRST_OUT, LAST_CUE, QUICK_CEILING, TOTAL_CEILING, isQuick, STEP_NAMES, CUE_IDS, idOf, indexOfId, stepLabel, stepTag, stepEst, gapSec, fits, need, capFor, sortedByDate, computeState, depsFor, stateFrom, baselineFor, startFor, skippedRanges, barInfo, levelsAfter, rand01, pickNext, ceilingFor, cooldownMs, waitUntil, coachMsg, normalizeEntry, buildSummary, fmtSec, sessionCount, isTiny, restSec, SESSION_MIN, SESSION_MAX, sessionSizeFor, breakMinFor, isSessionStart, warmupPlan, restlessSkip, ALERT2_FROM, setWinFrom, setPlanFrom, SIGNS_FROM, planCount, upRung, planOn, planFor, planSlots, pickFor, pickPlanned, planView, WIN_SIZE, WIN_GOOD, runText, RESTLESS_FROM, RULES_V2_FROM, CLIMB_FROM, CAP3_FROM, LADDER_VER, shorterStep, GATE, GATE_DAYS, GATE_DAY_REPS, dateAdd, helpAlerts, windowStats, weekCompare, progressSeries };

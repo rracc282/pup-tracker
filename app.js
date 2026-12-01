@@ -1,6 +1,6 @@
 // Churro tracker app. Uses logic.js (pure) and Supabase (sync + push queue).
 'use strict';
-const APP_VERSION = '107';
+const APP_VERSION = '108';
 const CFG = window.PT_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -28,7 +28,7 @@ const PLACES = [['home','Home'],['zurich','Zurich'],['other','Elsewhere']];
 const PLACE_NAME = { home:'Home', zurich:'Zurich', other:'Elsewhere' };
 // The ladder state as of today: after a long break, Home starts one step easier even before the first rep.
 function stateNow(list, pl){ return stateFrom(list, pl, todayStr()); }
-const OUT_NAME = { calm:'Calm', alert:'Alert', mild:'Wobble', escalated:'Upset' };
+const OUT_NAME = { calm:'Calm', alert:'Stress signs', mild:'Wobble', escalated:'Upset' };
 const POCKET_TAGS = ['Coffee','Shower','Bins','Cooking','Call','Evening','Other'];
 const TAG_GROUPS = [
   ['Before I left', ['Awake before','Restless before','Asleep before','@walked','Chew given']],
@@ -472,8 +472,8 @@ const OUTCOME_HELP = {
     escalated: 'Keeps barking, howling or whining past a few seconds, scratches the door, paces, pants hard or trembles, or is not settled after a minute.'
   },
   out: {
-    calm: 'Rests, chews or sleeps. Lifting her head or a glance at the door is fine. No sound, no pacing, no stress signs. She greets you normally. Check the Furbo recording if you could not watch live.',
-    alert: 'Quiet, but not fully relaxed: stands up or moves a few steps without going to the door, stares at it, or shows a stress sign (yawning, lip licking, a tense body, heavier breathing). No sound, no pacing, and she settles again by herself.',
+    calm: 'Rests, chews or sleeps. Lifting her head or a glance at the door is fine. No sound, no pacing, and no yawning, lip licking or other stress signs. She greets you normally. Check the Furbo recording if you could not watch live.',
+    alert: 'Quiet and settles by herself, but she showed a stress sign: yawning, repeated lip licking, drinking water out of the blue, moving to the edge or a few steps, staring at the door, or heavier breathing. The day carries on; tomorrow\'s step-up is the smaller one.',
     mild: 'A few seconds of whining, a bark or two, or going to the door and staying there, then she settles by herself before you are back. Or a clearly over-excited greeting.',
     escalated: 'Barking, howling or whining that continues, scratching, pacing, heavy panting or drooling, trembling, or you came back early because it was building.'
   },
@@ -725,7 +725,7 @@ function renderRep(){
       <h2>How was she?</h2>
       <div class="outs">
         <button class="out calm" data-out="calm"><b>Calm</b><span>${esc(oh.calm)}</span></button>
-        <button class="out alert" data-out="alert"><b>Alert</b><span>${esc(oh.alert)}</span></button>
+        <button class="out alert" data-out="alert"><b>Stress signs</b><span>${esc(oh.alert)}</span></button>
         <button class="out mild" data-out="mild"><b>Wobble</b><span>${esc(oh.mild)}</span></button>
         <button class="out escalated" data-out="escalated"><b>Upset</b><span>${esc(oh.escalated)}</span></button>
       </div>
