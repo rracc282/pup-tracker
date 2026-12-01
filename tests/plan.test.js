@@ -11,7 +11,7 @@ const sizes=new Set();
 for(let k=4;k<30;k++){
   const d='2026-11-'+String(k).padStart(2,'0');
   const s=L.planSlots(d,null,40); sizes.add(s.length);
-  assert(s.length>=8&&s.length<=12,'size '+s.length);
+  assert(s.length>=8&&s.length<=10,'size '+s.length);
   assert.strictEqual(s[0].role,'warm'); assert.strictEqual(s[1].role,'warm');
   assert.strictEqual(s[s.length-1].role,'final'); assert.strictEqual(s[s.length-2].role,'final');
   { const w=s.filter(x=>x.role==='T'||x.role==='N').length; assert(w===3||w===4); }

@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '106';
+const LOGIC_VERSION = '107';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -438,7 +438,7 @@ function pickNext(st, minutes, seed, opts){
 // like Julie's advice to cut the number of steps once the target passes about 15 minutes.
 function planCount(date, dur0){
   // Julie's sample plans: 10 steps up to 7 min, 8 at 10 min, 6 from 15 to 25 min, 5 at 30 min. Fewer reps as the time grows.
-  const lo = dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 7 : 8, hi = dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 8 : dur0 >= 300 ? 10 : 12;
+  const lo = dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 7 : 8, hi = dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 8 : 10;
   const range = hi - lo + 1;
   const raw = d => lo + Math.floor(rand01(d + '|cnt') * range);
   let n = raw(date);

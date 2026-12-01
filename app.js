@@ -1,6 +1,6 @@
 // Churro tracker app. Uses logic.js (pure) and Supabase (sync + push queue).
 'use strict';
-const APP_VERSION = '106';
+const APP_VERSION = '107';
 const CFG = window.PT_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -707,13 +707,12 @@ function renderRep(){
     const timed = r.kind === 'dep' && r.step >= FIRST_OUT && !r.untimed;
     const reaction = r.kind === 'dep' && r.step < FIRST_OUT;
     const idleNote = r.kind === 'rest' ? 'Door closed. Do your thing, then open it calmly.'
-      : r.untimed ? 'No timer needed. Step out, close the door, come back calmly, then tap.'
       : r.step <= 5 ? 'No timer on this one. Do the cue, watch her, then tap Done.'
       : 'No timer on this one. Do the cues, watch Furbo, then go in and tap Done.';
     el.innerHTML = `<div class="eyebrow">${esc(label)}</div>
-      ${reaction ? '<div class="rep-label">Watch her reaction</div>' : r.untimed ? `<div class="rep-label">Out for ${esc(fmtSec(DUR[r.step]))}</div>` : '<div class="clock" id="tClock">0:00</div>'}
-      ${timed ? '<div class="tbar"><div id="tFill"></div></div>' : ''}
-      <div class="tnote${timed && r.alerted ? ' alert' : ''}" id="tNote">${timed ? (r.alerted ? 'Time is up. Go back in calmly.' : 'Stay out until the beep.') : idleNote}</div>
+      ${reaction ? '<div class="rep-label">Watch her reaction</div>' : '<div class="clock" id="tClock">0:00</div>'}
+      ${timed || r.untimed ? '<div class="tbar"><div id="tFill"></div></div>' : ''}
+      <div class="tnote${(timed || r.untimed) && r.alerted ? ' alert' : ''}" id="tNote">${timed || r.untimed ? (r.alerted ? 'Time is up. Go back in calmly.' : 'Stay out until the beep.') : idleNote}</div>
       <button class="btn primary" data-action="back">${timed || r.untimed ? 'I am back' : 'Done'}</button>
       ${timed ? `<button class="btn" data-action="skiptimer">Watching the camera? Skip the timer and log ${esc(fmtSec(DUR[r.step]))}</button>` : ''}
       ${timed || r.untimed ? '<button class="btn danger" data-action="early">Back early. She is escalating</button>' : ''}`;
@@ -1067,7 +1066,7 @@ function startRep(step){
     if(nx0.kind === 'warmup' && nx0.step === step) rep.warm = true;
   }
   if(step >= FIRST_OUT && DUR[step] > UNTIMED_MAX){ ui.mode = 'prep'; ui.rep = rep; }
-  else if(step >= FIRST_OUT){ rep.untimed = true; rep.startedAt = Date.now(); ui.mode = 'run'; ui.rep = rep; scheduleForgot(rep, 60); }
+  else if(step >= FIRST_OUT){ rep.untimed = true; rep.startedAt = Date.now(); ui.mode = 'run'; ui.rep = rep; primeAudio(); startTicking(); scheduleForgot(rep, 60); }
   else { rep.startedAt = Date.now(); ui.mode = 'run'; ui.rep = rep; primeAudio(); startTicking(); scheduleForgot(rep, 60); }
   saveActive(); render({ rep:true });
 }
