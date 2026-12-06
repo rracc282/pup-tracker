@@ -1,6 +1,6 @@
 // Churro tracker app. Uses logic.js (pure) and Supabase (sync + push queue).
 'use strict';
-const APP_VERSION = '108';
+const APP_VERSION = '109';
 const CFG = window.PT_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -281,6 +281,9 @@ function openDaySheet(){
     <div class="chips three">${PLACES.map(([k,l]) => `<button class="chip" data-place="${k}" aria-pressed="${dayPlace()===k}">${l}</button>`).join('')}</div>
     <div class="toggle"><div><b>Medicated today</b><span class="hint">Reps still get logged and counted for spacing, but they do not move the ladder.</span></div>
       <button class="chip" id="medToggle" data-action="medtoggle" aria-pressed="${isMedicated()}">${isMedicated() ? 'Yes' : 'No'}</button></div>
+    <div class="toggle"><div><b>Another day</b><span class="hint">Mark a day you forgot as medicated. Its reps stop counting toward her step.</span>
+      <input type="date" id="medDate" max="${todayStr()}" value="${esc(ui.medDate || dateAdd(todayStr(), -1))}" style="margin-top:6px"></div>
+      <button class="chip" id="medOther" data-action="medother" aria-pressed="${!!(days[ui.medDate || dateAdd(todayStr(), -1)] || {}).medicated}">${(days[ui.medDate || dateAdd(todayStr(), -1)] || {}).medicated ? 'Medicated' : 'Not medicated'}</button></div>
     <button class="btn" data-action="closesheet">Done</button>`;
   if(!$('daySheet').open) $('daySheet').showModal();
 }
@@ -1227,6 +1230,14 @@ document.addEventListener('click', ev => {
       // stamp today's existing reps so the ladder ignores (or counts) them consistently
       liveEntries().filter(e => e.kind === 'dep' && e.date === todayStr()).forEach(e => { const m = isMedicated(); if(!!e.medicated !== m) putEntry(Object.assign({}, e, { medicated: m })); });
       openDaySheet(); render({ rep:true }); break;
+    case 'medother': {
+      const d = ($('medDate') || {}).value; if(!d || d > todayStr()) break;
+      ui.medDate = d;
+      const m = !(days[d] && days[d].medicated);
+      putDay(d, { medicated: m });
+      liveEntries().filter(e => e.kind === 'dep' && e.date === d).forEach(e => { if(!!e.medicated !== m) putEntry(Object.assign({}, e, { medicated: m })); });
+      openDaySheet(); render({ rep:true }); break;
+    }
     case 'closesheet': $('daySheet').close(); $('eodSheet').close(); $('stepsSheet').close(); break;
     case 'eod': openEod(); render({ rep:true }); break;
     case 'reopenday': reopenDay(); break;
@@ -1254,7 +1265,7 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('input', ev => { if(ev.target.id === 'fbNote' && ui.feedback){ ui.feedback.note = ev.target.value; noteChanged(); } });
 document.addEventListener('focusout', ev => { if(ev.target.id === 'fbNote') flushNote(); });
-document.addEventListener('change', ev => { if(ev.target.id === 'importFile' && ev.target.files[0]) importFile(ev.target.files[0]); });
+document.addEventListener('change', ev => { if(ev.target.id === 'medDate'){ ui.medDate = ev.target.value; openDaySheet(); return; } if(ev.target.id === 'importFile' && ev.target.files[0]) importFile(ev.target.files[0]); });
 window.addEventListener('online', () => { online = true; setSync(); flushOutbox().then(pullAll); });
 window.addEventListener('offline', () => { online = false; setSync(); });
 document.addEventListener('visibilitychange', () => {
