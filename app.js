@@ -1,6 +1,6 @@
 // Churro tracker app. Uses logic.js (pure) and Supabase (sync + push queue).
 'use strict';
-const APP_VERSION = '110';
+const APP_VERSION = '111';
 const CFG = window.PT_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -1069,7 +1069,7 @@ function startRep(step){
     if(nx0.kind === 'warmup' && nx0.step === step) rep.warm = true;
   }
   if(step >= FIRST_OUT && DUR[step] > UNTIMED_MAX){ ui.mode = 'prep'; ui.rep = rep; }
-  else if(step >= FIRST_OUT){ rep.untimed = true; rep.startedAt = Date.now(); ui.mode = 'run'; ui.rep = rep; primeAudio(); startTicking(); scheduleForgot(rep, 60); }
+  else if(step >= FIRST_OUT){ rep.untimed = true; rep.startedAt = Date.now(); ui.mode = 'run'; ui.rep = rep; primeAudio(); startTicking(); scheduleForgot(rep, 60); scheduleTimeup(rep, DUR[step]); }
   else { rep.startedAt = Date.now(); ui.mode = 'run'; ui.rep = rep; primeAudio(); startTicking(); scheduleForgot(rep, 60); }
   saveActive(); render({ rep:true });
 }
@@ -1080,11 +1080,13 @@ async function goOut(){
   saveActive(); startTicking(); render({ rep:true });
   const target = DUR[r.step];
   scheduleForgot(r, target || 60);
-  if(target > 300){
-    const tm = rnd(TIMEUP_MSGS);
-    const id = await qInsert({ fire_at: new Date(r.startedAt + target * 1000).toISOString(), kind:'timeup', tag:'timeup', urgent:true, title:tm[0], body:tm[1] + ' ' + stepLabel(r.step) + ' done.', open:'' });
-    if(id && ui.rep){ ui.rep.queueId = id; saveActive(); }
-  }
+  if(target > 300) scheduleTimeup(r, target);
+}
+// Push notification when the time is up (works while you are in the Furbo app).
+async function scheduleTimeup(r, target){
+  const tm = rnd(TIMEUP_MSGS);
+  const id = await qInsert({ fire_at: new Date(r.startedAt + target * 1000).toISOString(), kind:'timeup', tag:'timeup', urgent:true, title:tm[0], body:tm[1] + ' ' + stepLabel(r.step) + ' done.', open:'' });
+  if(id && ui.rep){ ui.rep.queueId = id; saveActive(); }
 }
 function finishRun(early){
   const r = ui.rep; if(!r) return;
