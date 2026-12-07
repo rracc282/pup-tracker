@@ -1,6 +1,6 @@
 // Churro tracker app. Uses logic.js (pure) and Supabase (sync + push queue).
 'use strict';
-const APP_VERSION = '109';
+const APP_VERSION = '110';
 const CFG = window.PT_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -762,7 +762,7 @@ function renderToday(){
 
 function describeEntry(e){
   if(e.kind === 'dep'){
-    return 'Step ' + (e.step+1) + ' · ' + stepLabel(e.step) + (e.step >= FIRST_OUT && e.actualSec != null ? ' (' + fmtSec(e.actualSec) + (e.byPlan ? ', as planned' : '') + ')' : '') + ' · ' + OUT_NAME[e.outcome] + (e.medicated ? ' · medicated' : '');
+    return (e.step < FIRST_OUT ? 'Step ' + (e.step+1) + ' · ' : '') + stepLabel(e.step) + (e.step >= FIRST_OUT && e.actualSec != null ? ' (' + fmtSec(e.actualSec) + (e.byPlan ? ', as planned' : '') + ')' : '') + ' · ' + OUT_NAME[e.outcome] + (e.medicated ? ' · medicated' : '');
   }
   if(e.kind === 'rest') return 'Rest block · ' + (e.minutes != null ? e.minutes + ' min' : '') + ' · ' + OUT_NAME[e.outcome];
   if(e.kind === 'alone') return 'Alone time · ' + (e.minutes != null ? e.minutes + ' min' : '') + ' · ' + (OUT_NAME[e.outcome] || '') + (e.trazodone ? ' · trazodone' : '');
