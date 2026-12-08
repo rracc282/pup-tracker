@@ -99,4 +99,21 @@ console.log('asleep slot ok');
   assert(after>=1.07&&after<=1.10,'signs day still steps up ~8%: '+after);
   assert.strictEqual(L.stateFrom(b50.concat(mk('2026-11-03')),'home','2026-11-04').level,i,'before 2 Dec: unchanged');
 }
+// One wobble on a working rep (from 8 Dec): back to her last fully good working time, not a flat 25% down
+{
+  const i=L.DUR.findIndex((x,k)=>k>=13&&x>=240);
+  const b=[{id:'b1',kind:'baseline',place:'home',date:'2026-10-31',createdAt:T('2026-10-31',8),level:i,from:0,outcome:'baseline',v:3}];
+  const d1='2026-12-07', d2='2026-12-08';
+  const day1=[dep(d1,i,'calm',T(d1,10)),dep(d1,i,'calm',T(d1,10)+18e4),dep(d1,i,'calm',T(d1,10)+36e4)];
+  const j=L.stateFrom(b.concat(day1),'home',d2).level;
+  assert(j>i,'good day moves up');
+  const day2=[dep(d2,j,'calm',T(d2,10)),dep(d2,j,'mild',T(d2,10)+18e4)];
+  const after=L.stateFrom(b.concat(day1,day2),'home',d2).level;
+  assert.strictEqual(after,i,'one wobble goes back to the last fully good working time');
+  const e1='2026-12-01', e2='2026-12-02';
+  const old1=[dep(e1,i,'calm',T(e1,10)),dep(e1,i,'calm',T(e1,10)+18e4),dep(e1,i,'calm',T(e1,10)+36e4)];
+  const j2=L.stateFrom(b.concat(old1),'home',e2).level;
+  const old2=[dep(e2,j2,'calm',T(e2,10)),dep(e2,j2,'mild',T(e2,10)+18e4)];
+  assert(L.stateFrom(b.concat(old1,old2),'home',e2).level<i,'before 8 Dec the flat 25% drop is unchanged');
+}
 console.log('step-up size ok');

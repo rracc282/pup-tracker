@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '111';
+const LOGIC_VERSION = '112';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -116,6 +116,7 @@ const CAP3_FROM = '2026-10-24';
 const RESTLESS_FROM = '2026-10-30';
 // From this day: one alert repeats the step, a second alert in a row makes the next rep easier (the count stays), a third in a row counts as a wobble.
 const ALERT2_FROM = '2026-10-30';
+const WOBBLE1_FROM = '2026-12-08';   // from here one wobble on a working rep sends her back to her last fully good working time, not a flat 25% down
 const SIGNS_FROM = '2026-12-02';   // from here a working rep with stress signs ("Alert") still counts as a good rep for the day, and the step-up is the smaller one
 // From this day, on every departure step: she moves up once 5 reps at the working step are done and at least 4 of the last 5 were calm and awake.
 // A wobble, an alert or a calm rep while asleep is the one allowed slip. Repeat as long as needed.
@@ -187,8 +188,10 @@ function computeState(depList, startLevel, asOf){
   const adv = {}, drops = [];
   // Daily plan (Julie): a day done well moves her up for the next day. Good = calm and awake working reps; any wobble or upset that day blocks it.
   const dg = {}, db = {}, da = {};
+  let goodLevel = null;   // her working time on the last day she was fully good (3 good working reps, no wobble)
   const settle = (d) => {
     if(d != null && (dg[d] || 0) >= PLAN_GOOD && !db[d] && level >= FIRST_OUT && level < TOP){
+      goodLevel = level;
       level = upRung(level, da[d] ? 1.08 : 1.15); run = 0; runDates = new Set(); runAwake = 0; dayAw = {}; win = []; wob = 0; wobMin = null; badStep = null; lastEvent = 'advance'; nextEasy = false; lastEasy = false;
     }
   };
@@ -259,7 +262,7 @@ function computeState(depList, startLevel, asOf){
       if(fine){
         const f = level;
         if(wob >= 2){ level = Math.min(downRatio(level, 0.67, e.date), downRatio(wobMin, HARD_FRAC, e.date)); level = Math.max(FIRST_OUT, level); wob = 0; wobMin = null; win = []; run = 0; lastEvent = 'wobbleDrop'; }
-        else if(hard){ level = downRatio(level, 0.75, e.date); win = []; run = 0; lastEvent = 'wobble'; }
+        else if(hard){ let nl = downRatio(level, 0.75, e.date); if(e.date >= WOBBLE1_FROM && goodLevel != null && goodLevel < level) nl = Math.max(nl, goodLevel); level = nl; win = []; run = 0; lastEvent = 'wobble'; }
         else lastEvent = 'wobble';
         if(level < f) drops.push({ from: f, to: level, why: 'wobbles' });
       }
@@ -641,7 +644,7 @@ function coachMsg(ev, st){
     case 'alert': if(st && st.planDay) return ['Stress signs.', 'Quiet, but she showed a sign (yawning, lip licking, water out of the blue, moving to the edge). The day carries on. A working rep like this still counts as good, and tomorrow\'s step-up is the smaller one (about 8%).'];
       return st && st.winOn ? ['Alert.', 'Quiet, but she showed early stress signs. It counts as one of the 5 reps but not as a calm one. Repeat this step. If it happens again, the next rep is easier.'] : ['Alert.', 'Quiet, but she showed early stress signs. This rep does not count and your count stays. Repeat this step. If it happens again, the next rep is easier.'];
     case 'alert2': return ['Second alert in a row.', 'This rep does not count and your count stays. The next rep is easier, as a breather. A third alert in a row counts as a wobble.'];
-    case 'wobble': if(st && st.fine && st.level >= FIRST_OUT) return [st.alertConv ? 'Third alert in a row.' : 'Wobble.', 'Her working time came down about a quarter, to ' + fmtSec(DUR[st.level]) + '. Repeat there for a few reps, and build back up slowly. This is what her edge looks like.'];
+    case 'wobble': if(st && st.fine && st.level >= FIRST_OUT) return [st.alertConv ? 'Third alert in a row.' : 'Wobble.', 'Her working time went back to ' + fmtSec(DUR[st.level]) + ' (about a quarter down, or back to her last fully good working time if that is closer). Repeat there for a few reps, and build back up slowly. This is what her edge looks like.'];
       return st && st.alertConv ? ['Third alert in a row.', 'That counts as a wobble: the count restarts and the next rep is easier. This is what her edge looks like.'] : ['Small wobble.', 'Repeat this step. This is what her edge looks like.'];
     case 'wobbleDrop': if(st && st.fine) return ['Two wobbles in a row.', 'Her working time is now about half of where it was, ' + fmtSec(DUR[st.level]) + '. Take a longer break, then rebuild slowly.'];
       return [st && st.alertConv ? 'Third alert, and two wobbles in a row.' : 'Two wobbles in a row.', 'You drop a step or two, to below where she struggled, and build back up. The next rep is easier.'];
