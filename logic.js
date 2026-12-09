@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '112';
+const LOGIC_VERSION = '113';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -117,6 +117,7 @@ const RESTLESS_FROM = '2026-10-30';
 // From this day: one alert repeats the step, a second alert in a row makes the next rep easier (the count stays), a third in a row counts as a wobble.
 const ALERT2_FROM = '2026-10-30';
 const WOBBLE1_FROM = '2026-12-08';   // from here one wobble on a working rep sends her back to her last fully good working time, not a flat 25% down
+const ASLEEP_FINAL_FROM = '2026-12-09';   // asleep on a short finishing rep still counts, so the day can end
 const SIGNS_FROM = '2026-12-02';   // from here a working rep with stress signs ("Alert") still counts as a good rep for the day, and the step-up is the smaller one
 // From this day, on every departure step: she moves up once 5 reps at the working step are done and at least 4 of the last 5 were calm and awake.
 // A wobble, an alert or a calm rep while asleep is the one allowed slip. Repeat as long as needed.
@@ -498,8 +499,14 @@ function planFor(list, place, now, cap){
   const st = computeState(own, start, date);
   if(!st.fine || st0.level < FIRST_OUT || st.level < FIRST_OUT) return null;
   const eff = Math.min(st.level, st0.level);
-  const todays = own.filter(e => e.date === date && !(e.tags || []).includes('Asleep before'));   // a rep she slept through does not use up a slot
   const slots = planSlots(date, cap, DUR[eff]);
+  // A rep she slept through does not use up a slot (it is repeated), except a short finisher: asleep there is fine, so the day can end.
+  const todays = [];
+  own.filter(e => e.date === date).forEach(e => {
+    const asleep = (e.tags || []).includes('Asleep before');
+    const sl = slots[Math.min(todays.length, slots.length - 1)];
+    if(!asleep || (date >= ASLEEP_FINAL_FROM && sl.role === 'final')) todays.push(e);
+  });
   let light = false, done = false, reason = null;
   let esc = -1; todays.forEach((e, i) => { if(e.outcome === 'escalated') esc = i; });
   if(esc >= 0){ if(todays.length - 1 > esc){ done = true; reason = 'upset'; } else light = true; }

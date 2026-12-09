@@ -77,6 +77,20 @@ console.log('plan day tests ok');
   l.push(dep('2026-11-02',W,'calm',t,{tags:['Asleep before']}));
   const pl=L.planFor(l,'home',t+600000,null); assert.strictEqual(pl.idx,0,'asleep rep keeps the slot');
 }
+{
+  // From 9 Dec: asleep on a short finisher still counts, so the day can end; asleep on a working rep is still repeated
+  const d='2026-12-09'; let l=base.slice(); let t0=T(d,10);
+  const slots=L.planSlots(d,null,L.DUR[W]);
+  for(let i=0;i<slots.length;i++){
+    const last = slots[i].role==='final';
+    l.push(dep(d,W,'calm',t0+i*6e5, last?{tags:['Asleep before']}:{tags:['Awake before']}));
+  }
+  const pl=L.planFor(l,'home',t0+slots.length*6e5+1e4,null);
+  assert(pl.done&&pl.reason==='complete','asleep on the finishers does not hold the day open');
+  let l2=base.slice(); for(let i=0;i<slots.length;i++) l2.push(dep(d,W,'calm',t0+i*6e5,{tags:['Asleep before']}));
+  const pl2=L.planFor(l2,'home',t0+slots.length*6e5+1e4,null);
+  assert(!pl2.done,'asleep on every rep is not complete: working and warm-up slots are repeated');
+}
 console.log('asleep slot ok');
 // Step-up size: 8-15%, bigger after a day with every rep calm
 {
