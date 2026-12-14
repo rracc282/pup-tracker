@@ -1,6 +1,6 @@
 // Churro tracker app. Uses logic.js (pure) and Supabase (sync + push queue).
 'use strict';
-const APP_VERSION = '113';
+const APP_VERSION = '114';
 const CFG = window.PT_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -389,6 +389,7 @@ function cuesAdd(delta){
 }
 function renderCues(){
   const el = $('cueRow'); if(!el) return;
+  el.hidden = true; el.innerHTML = ''; return;   // hidden: not used any more
   const n = cuesOn(todayStr());
   el.innerHTML = `<div class="cl">Cues without leaving<div class="cs">Coat, keys, bag, door</div></div>
     <div class="cuectl"><button data-action="cuesub" aria-label="One less" ${n ? '' : 'disabled'}>−</button><span class="cn" aria-live="polite">${n}</span><button class="plus" data-action="cueadd">+1</button></div>`;
@@ -830,7 +831,7 @@ function progressHtml(){
   const reached = Math.max.apply(null, s.map(p => Math.max(bestOf(p), secOf(p.high))));
   const cap = (allTicks.find(t => t[0] >= reached * 1.25 && t[0] >= 60) || allTicks[allTicks.length - 1])[0];
   let ticks = allTicks.filter(t => t[0] <= cap);
-  if(ticks.length > 8) ticks = ticks.filter((t, i) => i % 2 === 0 || t[0] === cap);
+  if(ticks.length > 8){ const L0 = ticks.length; ticks = ticks.filter((t, i) => (L0 - 1 - i) % 2 === 0); }   // counted from the top, so the gaps are all equal
   ticks = [[0, 'Door only']].concat(ticks);
   // The whole progression fits: one column per training day, squeezed to the width of the card. Tap anywhere to pick the nearest day.
   const vis = ui.pgW || 250, n = s.length, W = vis, step = W / n, COL = step;
@@ -855,7 +856,7 @@ function progressHtml(){
   });
   // Faint bars behind the line: cues she saw without a departure that day.
   const CUE_FULL = 20;   // a bar reaching the top of the graph means 20 cues in a day
-  const cueN = s.map(p => cuesOn(p.date)), cueMax = Math.max.apply(null, cueN.concat([0]));
+  const cueN = s.map(() => 0), cueMax = Math.max.apply(null, cueN.concat([0]));
   const bars = cueMax ? cueN.map((c, k) => c ? `<rect x="${(xOf(k) - Math.min(9, step * 0.38)).toFixed(1)}" y="${(floor + 12 - (Math.min(c, CUE_FULL) / CUE_FULL) * (floor + 12 - top)).toFixed(1)}" width="${Math.min(18, step * 0.76).toFixed(1)}" height="${((Math.min(c, CUE_FULL) / CUE_FULL) * (floor + 12 - top)).toFixed(1)}" rx="3" fill="var(--ink-2)" opacity=".22"/>` : '').join('') : '';
   // Green band behind the selected day.
   const bands = `<rect x="${(sel * step).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H}" fill="var(--calm-bg)"/>`;
