@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '114';
+const LOGIC_VERSION = '115';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -442,10 +442,12 @@ function pickNext(st, minutes, seed, opts){
 // shows up in tomorrow's plan. A wobble makes the next rep easy and lowers the rest; an upset ends the plan with one light rep.
 // How many reps the day has. It varies a little from day to day (8 to 12 now) and shrinks as the working time grows (6 to 8 from 15 minutes, 6 from 30),
 // like Julie's advice to cut the number of steps once the target passes about 15 minutes.
+const PLAN_COUNT_SET = { '2026-12-15': 9 };
 function planCount(date, dur0){
   // Julie's sample plans: 10 steps up to 7 min, 8 at 10 min, 6 from 15 to 25 min, 5 at 30 min. Fewer reps as the time grows.
   const lo = dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 7 : 8, hi = dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 8 : 10;
   const range = hi - lo + 1;
+  if(PLAN_COUNT_SET[date] != null && PLAN_COUNT_SET[date] >= lo && PLAN_COUNT_SET[date] <= hi) return PLAN_COUNT_SET[date];   // a day she chose herself
   const raw = d => lo + Math.floor(rand01(d + '|cnt') * range);
   let n = raw(date);
   // never the same number two days in a row
