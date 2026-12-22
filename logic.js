@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '115';
+const LOGIC_VERSION = '116';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -182,6 +182,9 @@ function sortedByDate(list){
 // A rep that has not been voided.
 function isLive(e){ return !e.voided; }
 // depList: ladder entries for ONE place, already sorted. Pure and replayable from the log.
+// A day she chose to start from an easier working time (seconds), after a hard session.
+const LEVEL_HOLD = { '2026-12-22': 645 };
+function holdRung(sec){ let b = FIRST_OUT; for(let j = FIRST_OUT; j <= TOP; j++){ if(DUR[j] <= sec + 1e-9) b = j; } return b; }
 function computeState(depList, startLevel, asOf){
   let level = depList.length && depList[0].level != null ? depList[0].level : startLevel, prevDate = null, alertRun = 0, alertConv = false, eased = null, restlessRun = 0;
   const dayStart = {}, backDay = {};
@@ -203,6 +206,7 @@ function computeState(depList, startLevel, asOf){
     if(prevDate != null && e.date !== prevDate && (e.place || 'home') === 'home' && e.date >= BREAK_FROM && dayNum(e.date) - dayNum(prevDate) >= BREAK_DAYS && level > 0){
       level = isFineDate(e.date) && level >= FIRST_OUT ? downRatio(level, 0.8, e.date) : prevCoarse(level); run = 0; runDates = new Set(); runAwake = 0; dayAw = {}; win = []; wob = 0; wobMin = null; alertRun = 0;
     }
+    if(dayStart[e.date] === undefined && LEVEL_HOLD[e.date] && (e.place || 'home') === 'home' && level > holdRung(LEVEL_HOLD[e.date])){ level = holdRung(LEVEL_HOLD[e.date]); run = 0; runDates = new Set(); runAwake = 0; dayAw = {}; win = []; wob = 0; wobMin = null; badStep = null; }
     if(dayStart[e.date] === undefined){ dayStart[e.date] = level; backDay[e.date] = prevDate != null && dayNum(e.date) - dayNum(prevDate) - 1 >= AWAY_DAYS; }
     const planRep = planOn(e.date) && (e.place || 'home') === 'home' && level >= FIRST_OUT;
     if(planRep && prevDate != null && e.date !== prevDate) win = [];
@@ -276,6 +280,7 @@ function computeState(depList, startLevel, asOf){
     }
   }
   if(asOf && prevDate != null && asOf > prevDate) settle(prevDate);
+  if(asOf && LEVEL_HOLD[asOf] && prevDate != null && asOf > prevDate && level > holdRung(LEVEL_HOLD[asOf])){ level = holdRung(LEVEL_HOLD[asOf]); run = 0; runDates = new Set(); runAwake = 0; dayAw = {}; win = []; wob = 0; wobMin = null; badStep = null; }
   // Today has no rep yet and the last training day was 7 or more days ago: show the easier start already.
   if(asOf && prevDate != null && asOf > prevDate && asOf >= BREAK_FROM && dayNum(asOf) - dayNum(prevDate) >= BREAK_DAYS && level > 0){
     eased = { from: level, days: dayNum(asOf) - dayNum(prevDate) };
