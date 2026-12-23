@@ -1,6 +1,6 @@
 // Churro tracker app. Uses logic.js (pure) and Supabase (sync + push queue).
 'use strict';
-const APP_VERSION = '116';
+const APP_VERSION = '117';
 const CFG = window.PT_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -757,7 +757,7 @@ function renderToday(){
     <div class="budget">
       ${showLong ? `<div class="bud"><span>Longer reps <i>(over 1 min)</i></span><b>${outN} <em>of ${ceilingFor(new Date(), dayType())}</em></b></div>` : ''}
     </div>
-    <div class="tiles">${tile('Calm', c)}${tile('Alert', al)}${tile('Wobble', w)}${tile('Upset', u)}</div>
+    <div class="tiles">${tile('Calm', c)}${tile('Stress signs', al)}${tile('Wobble', w)}${tile('Upset', u)}</div>
 `;
 }
 
@@ -810,7 +810,7 @@ function weekHtml(){
       ${row('Training days', w.cur.days, w.prev.days)}
       ${row('Reps', w.cur.reps, w.prev.reps)}
       ${row('Calm', pct(w.cur), pct(w.prev))}
-      ${w.cur.alert || w.prev.alert ? row('Alerts', w.cur.alert, w.prev.alert) : ''}
+      ${w.cur.alert || w.prev.alert ? row('Stress signs', w.cur.alert, w.prev.alert) : ''}
       ${row('Wobbles', w.cur.mild, w.prev.mild)}
       ${row('Upsets', w.cur.esc, w.prev.esc)}
       ${row('Step change', diff(w.cur), diff(w.prev))}
@@ -820,9 +820,19 @@ function weekHtml(){
 function progressHtml(){
   const st0 = stateNow(ladderEntries(), place);
   if(st0.level < FIRST_OUT) return `<div class="hint">The graph for ${esc(PLACE_NAME[place] || place)} appears once it reaches the front door step. To see the Home graph, set today's place to Home.</div>`;
-  const s = progressSeries(liveEntries(), place);
+  let s = progressSeries(liveEntries(), place);
   if(!s || s.length < 2) return s ? '<div class="hint">The graph starts on the first day of the front door step and needs a second day to draw a line.</div>' : '';
   const secOf = lv => (lv >= FIRST_OUT ? DUR[lv] : 0);
+  // Headline: working time now against two weeks ago, a window that moves by itself.
+  const cut = dateAdd(todayStr(), -14);
+  const ref = s.filter(p => p.date <= cut).pop() || s[0];
+  const now = secOf(st0.level), diff = now - secOf(ref.end);
+  const since = ref.date <= cut ? 'in the last 2 weeks' : 'since ' + ref.date.slice(8) + '/' + ref.date.slice(5, 7);
+  const head = `<div class="pgtop"><div><div class="pgnow">${esc(fmtSec(now))}</div><div class="pgdiff${diff < 0 ? ' down' : ''}">${diff === 0 ? 'Same ' + (ref.date <= cut ? 'as 2 weeks ago' : since) : (diff > 0 ? '+' : '−') + esc(fmtSec(Math.abs(diff))) + ' ' + since}</div></div>
+    <div class="pgview" role="group" aria-label="Graph range"><button data-pgview="recent" aria-pressed="${!ui.pgAll}">Recent</button><button data-pgview="all" aria-pressed="${!!ui.pgAll}">All</button></div></div>`;
+  // Recent: the last 30 days (at least the last 10 training days) on an even minute scale. All: the whole history.
+  const lin = !ui.pgAll;
+  if(lin){ const from = dateAdd(todayStr(), -30); const r = s.filter(p => p.date >= from); s = r.length >= 10 ? r : s.slice(-10); }
   // The scale grows with her progress, so early on the graph stays small and the first steps get room.
   // The height is a log scale: every doubling of the time gets the same height, so each small step up (about 8%) looks the same size
   // whether she is at 5 seconds or 5 minutes. The grid lines sit one doubling apart, so they are evenly spaced.
@@ -837,7 +847,11 @@ function progressHtml(){
   const vis = ui.pgW || 250, n = s.length, W = vis, step = W / n, COL = step;
   const T = 12, H = 200, floor = H - 34, top = T;
   const MIN = 2, MAX = cap;
-  const yOf = sec => sec < MIN ? floor : (floor - 16) - ((floor - 16) - top) * (Math.log(sec / MIN) / Math.log(MAX / MIN));
+  const shown = Math.max.apply(null, s.map(p => Math.max(bestOf(p), secOf(p.high), 30)));
+  const gap = [15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200].find(g => shown / g <= 4) || 14400;
+  const linMax = Math.ceil(shown / gap) * gap;
+  if(lin){ ticks = []; for(let v = 0; v <= linMax; v += gap) ticks.push([v, v === 0 ? '0' : v < 60 ? v + ' s' : v >= 3600 ? (v / 3600) + ' h' : (v % 60 ? fmtSec(v) : (v / 60) + ' min')]); }
+  const yOf = sec => lin ? floor - (floor - top) * (Math.max(0, sec) / linMax) : sec < MIN ? floor : (floor - 16) - ((floor - 16) - top) * (Math.log(sec / MIN) / Math.log(MAX / MIN));
   const xOf = k => step * (k + 0.5);
   const sel = ui.progSel && s.some(p => p.date === ui.progSel) ? s.findIndex(p => p.date === ui.progSel) : n - 1, selP = s[sel];
   let axis = '', grid = '';
@@ -848,10 +862,10 @@ function progressHtml(){
   });
   let xa = `<line x1="0" x2="${W}" y1="${floor + 12}" y2="${floor + 12}" stroke="var(--ink-2)" stroke-width="1"/>`;
   // Dates: every day when they fit, otherwise every few days. The picked day and the latest day always show.
-  const every = Math.max(1, Math.ceil(40 / step));
+  const every = Math.max(1, Math.ceil(70 / step));
   const lx = k => Math.min(Math.max(xOf(k), 14), W - 14);
   s.forEach((p, k) => {
-    const show = k === sel || ((n - 1 - k) % every === 0 && Math.abs(lx(k) - lx(sel)) >= 38);
+    const show = k === sel || ((n - 1 - k) % every === 0 && Math.abs(lx(k) - lx(sel)) >= 50);
     if(show) xa += `<text x="${lx(k).toFixed(1)}" y="${floor + 28}" text-anchor="middle" font-size="9.5" fill="${k === sel ? 'var(--ink)' : 'var(--ink-2)'}"${k === sel ? ' font-weight="700"' : ''}>${p.date.slice(8)}/${p.date.slice(5, 7)}</text>`;
   });
   // Faint bars behind the line: cues she saw without a departure that day.
@@ -877,19 +891,22 @@ function progressHtml(){
   // Last day dropped and nothing after it yet: a short red tail down to the step she was moved to.
   const lp = s[n - 1];
   if(lp.dropped) segs += `<line x1="${xOf(n - 1).toFixed(1)}" y1="${yOf(bestOf(lp)).toFixed(1)}" x2="${(xOf(n - 1) + step * 0.35).toFixed(1)}" y2="${yOf(secOf(lp.dropTo)).toFixed(1)}" stroke="var(--upset)" stroke-width="2.5" stroke-linecap="round"/>`;
-  const dots = s.map((p, k) => `<circle cx="${xOf(k).toFixed(1)}" cy="${yOf(bestOf(p)).toFixed(1)}" r="${k === sel ? (n > 24 ? 4 : 5) : (n > 24 ? 2.5 : 3.5)}" fill="${p.stalled ? 'var(--wobble)' : p.maxCalm == null ? 'var(--surface)' : 'var(--calm)'}" stroke="${p.stalled ? 'var(--wobble)' : 'var(--calm)'}" stroke-width="${p.stalled ? 0 : p.maxCalm == null ? 2 : 0}"/>`).join('');
+  // A held day is a diamond, so it differs from a calm day and a step back by shape as well as colour.
+  const dots = s.map((p, k) => { const x = xOf(k), y = yOf(bestOf(p)), r = k === sel ? (n > 24 ? 4 : 5) : (n > 24 ? 2.5 : 3.5);
+    if(p.stalled){ const d = r * 1.35; return `<path d="M${x.toFixed(1)} ${(y - d).toFixed(1)}L${(x + d).toFixed(1)} ${y.toFixed(1)}L${x.toFixed(1)} ${(y + d).toFixed(1)}L${(x - d).toFixed(1)} ${y.toFixed(1)}Z" fill="var(--wobble)"/>`; }
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${p.maxCalm == null ? 'var(--surface)' : 'var(--calm)'}" stroke="var(--calm)" stroke-width="${p.maxCalm == null ? 2 : 0}"/>`; }).join('');
   const tri = '';
   const hits = s.map((p, k) => `<rect x="${(k * step).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H}" fill="transparent" data-progday="${p.date}" style="cursor:pointer"/>`).join('');
   const last = s[n - 1];
   const desc = `Longest calm rep each day. Working step now: ${stepLabel(last.end)}.`;
   const nm = x => x === 0 ? 'front door' : fmtSec(x);
   const short = lv => stepLabel(lv).replace(/^Out for /, '');
-  const tags = (selP.stalled ? `<span class="tg stall">Stalled: no step-up after this day</span>` : '') + (selP.dropped ? `<span class="tg drop">Stepped back from ${esc(short(selP.dropFrom))} to ${esc(short(selP.dropTo))}</span>` : '')
+  const tags = (selP.stalled ? `<span class="tg stall">Held: no step-up after this day</span>` : '') + (selP.dropped ? `<span class="tg drop">Stepped back from ${esc(short(selP.dropFrom))} to ${esc(short(selP.dropTo))}</span>` : '')
     + (selP.easier ? `<span class="tg drop">Started easier${selP.easier === 'break' ? ' after a break' : ' after a step back'}</span>` : '');
-  const cap1 = `<b>${esc(fmtDay(selP.date).replace(/\/\d{4}$/, ''))}</b> · ${esc(short(selP.start))}${selP.end !== selP.start ? ' → ' + esc(short(selP.end)) : ''} · best calm ${selP.maxCalm == null ? 'none' : nm(selP.maxCalm)} · ${selP.calm} calm${selP.alert ? ', ' + selP.alert + ' alert' : ''}${selP.mild ? ', ' + selP.mild + ' wobble' + (selP.mild === 1 ? '' : 's') : ''}${selP.esc ? ', ' + selP.esc + ' upset' + (selP.esc === 1 ? '' : 's') : ''}${cueMax ? ' · ' + cueN[sel] + ' cue' + (cueN[sel] === 1 ? '' : 's') : ''}${tags ? '<div class="tgs">' + tags + '</div>' : ''}`;
-  return `<div class="pgwrap" role="img" aria-label="${esc(desc)}"><svg class="pgaxis" viewBox="0 0 50 ${H}" width="50" height="${H}">${axis}</svg><div class="pgscroll"><svg viewBox="0 0 ${W.toFixed(1)} ${H}" width="${W.toFixed(1)}" height="${H}">${bands}${bars}${grid}${xa}${segs}${dots}${starts}${tri}${hits}</svg></div></div>
+  const cap1 = `<b>${esc(fmtDay(selP.date).replace(/\/\d{4}$/, ''))}</b> · ${esc(short(selP.start))}${selP.end !== selP.start ? ' → ' + esc(short(selP.end)) : ''} · best calm ${selP.maxCalm == null ? 'none' : nm(selP.maxCalm)} · ${selP.calm} calm${selP.alert ? ', ' + selP.alert + ' stress signs' : ''}${selP.mild ? ', ' + selP.mild + ' wobble' + (selP.mild === 1 ? '' : 's') : ''}${selP.esc ? ', ' + selP.esc + ' upset' + (selP.esc === 1 ? '' : 's') : ''}${cueMax ? ' · ' + cueN[sel] + ' cue' + (cueN[sel] === 1 ? '' : 's') : ''}${tags ? '<div class="tgs">' + tags + '</div>' : ''}`;
+  return head + `<div class="pgwrap" role="img" aria-label="${esc(desc)}"><svg class="pgaxis" viewBox="0 0 50 ${H}" width="50" height="${H}">${axis}</svg><div class="pgscroll"><svg viewBox="0 0 ${W.toFixed(1)} ${H}" width="${W.toFixed(1)}" height="${H}">${bands}${bars}${grid}${xa}${segs}${dots}${starts}${tri}${hits}</svg></div></div>
     <div class="progcap" aria-live="polite">${cap1}</div>
-    <div class="legend"><span><i class="lg-dot"></i>Longest calm rep</span><span><i class="lg-line"></i>Stepped back</span>${s.some(p => p.stalled) ? '<span><i class="lg-stall"></i>Stalled day</span>' : ''}${cueMax ? '<span><i class="lg-bar"></i>Cues</span>' : ''}</div>
+    <div class="legend"><span><i class="lg-dot"></i>Longest calm rep</span><span><i class="lg-ring"></i>Stepped back</span>${s.some(p => p.stalled) ? '<span><i class="lg-stall"></i>Held</span>' : ''}${cueMax ? '<span><i class="lg-bar"></i>Cues</span>' : ''}</div>
 `;
 }
 function moreSec(id, title, body, forceOpen){
@@ -1329,3 +1346,6 @@ document.addEventListener('click', ev => {
 });
 // Tap a day on the progress graph to see it. Opening the card scrolls the graph to today unless she has scrolled it herself.
 document.addEventListener('click', ev => { const d = ev.target.closest && ev.target.closest('[data-progday]'); if(d){ ui.progSel = d.getAttribute('data-progday'); ui.progUser = true; renderProgressBox(); } });
+// Graph range: Recent or All, remembered on this device.
+try { ui.pgAll = localStorage.getItem('pgAll') === '1'; } catch(e){}
+document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-pgview]'); if(b){ ui.pgAll = b.getAttribute('data-pgview') === 'all'; try { localStorage.setItem('pgAll', ui.pgAll ? '1' : '0'); } catch(e){} ui.progSel = null; ui.progUser = false; renderProgressBox(); } });
