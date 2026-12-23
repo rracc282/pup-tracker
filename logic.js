@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '123';
+const LOGIC_VERSION = '124';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -231,7 +231,7 @@ function computeState(depList, startLevel, asOf){
       lastEvent = (e.date >= ALERT2_FROM && alertRun === 2) ? 'alert2' : 'alert';
       if(planRep) da[e.date] = 1;
       if(planRep && hard && e.date >= SIGNS_FROM && !(e.tags||[]).includes('Asleep before')){
-        if(longCount(e.date, DUR[level])) dh[e.date] = 1;   // stress signs on a long rep hold her time: there are too few to move up on
+        if(e.date >= SMALL_STEP_FROM && DUR[level] >= 600) dh[e.date] = 1;   // stress signs on a long rep hold her time: there are too few to move up on
         else dg[e.date] = (dg[e.date] || 0) + 1;   // stress signs do not hold the day back
       }
       if(hard && e.date >= WIN_FROM && level >= FIRST_OUT){ win.push('n'); if(win.length > winSize(e.date)) win.shift(); run = win.filter(x => x === 'g').length; }
@@ -676,7 +676,7 @@ function coachMsg(ev, st){
     case 'restless': return st && st.restlessRun >= 2
       ? ['Restless again. Stop for now.', 'Two reps in a row started with her restless. Neither counts against her. Meet her needs first (a sniff walk, a chew, some play), then try again later when she settles on her own.']
       : ['She was restless before this rep.', 'It does not count against her and your count stays. Wait until she lies down and settles on her own before the next rep. If it happens again, stop for now.'];
-    case 'alert': if(st && st.planDay && st.planNeed < PLAN_GOOD) return ['Stress signs.', 'Quiet, but she showed a sign. If this was a long rep, her time stays the same tomorrow. You can carry on if she has settled.'];
+    case 'alert': if(st && st.planDay && DUR[st.level] >= 600) return ['Stress signs.', 'Quiet, but she showed a sign. If this was a long rep, her time stays the same tomorrow. You can carry on if she has settled.'];
       if(st && st.planDay) return ['Stress signs.', 'Quiet, but she showed a sign (yawning, lip licking, water out of the blue, moving to the edge). The day carries on. A working rep like this still counts as good, and tomorrow\'s step-up is the smaller one (about 5%).'];
       return st && st.winOn ? ['Alert.', 'Quiet, but she showed early stress signs. It counts as one of the 5 reps but not as a calm one. Repeat this step. If it happens again, the next rep is easier.'] : ['Alert.', 'Quiet, but she showed early stress signs. This rep does not count and your count stays. Repeat this step. If it happens again, the next rep is easier.'];
     case 'alert2': return ['Second alert in a row.', 'This rep does not count and your count stays. The next rep is easier, as a breather. A third alert in a row counts as a wobble.'];
