@@ -137,7 +137,7 @@ console.log('step-up size ok');
   const L = require('../logic.js'); const assert = require('assert');
   L.setPlanFrom('2026-11-02');
   const at = sec => { for(let i = L.FIRST_OUT; i <= L.TOP; i++) if(L.DUR[i] >= sec) return i; return L.TOP; };
-  for(const [sec, long, lo, hi] of [[660, 2, 6, 7], [900, 1, 5, 5], [3600, 1, 5, 5]]){
+  for(const [sec, long, lo, hi] of [[660, 2, 6, 7], [900, 2, 6, 7], [3600, 1, 5, 5]]){
     let prev = null;
     for(let d = 24; d <= 31; d++){
       const sl = L.planSlots('2026-12-' + d, null, L.DUR[at(sec)]);
@@ -154,8 +154,8 @@ console.log('step-up size ok');
     const r = { id:'r', kind:'dep', place:'home', date, step:lv, outcome, createdAt:t, tags:[], v:3 };
     return L.computeState([b, r], lv, '2026-12-29').level - lv;
   };
-  assert(run('2026-12-28', 960, 'calm') > 0, 'one calm long rep moves up from 15 min');
-  assert.strictEqual(run('2026-12-28', 960, 'alert'), 0, 'stress signs hold');
+  assert(run('2026-12-28', 1200, 'calm') > 0, 'one calm long rep moves up above 15 min');
+  assert.strictEqual(run('2026-12-28', 1200, 'alert'), 0, 'stress signs hold');
   assert.strictEqual(run('2026-12-28', 660, 'calm'), 0, 'two needed from 10 min');
   console.log('ok long sessions');
 }

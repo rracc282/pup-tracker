@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '118';
+const LOGIC_VERSION = '119';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -185,9 +185,9 @@ function isLive(e){ return !e.voided; }
 // A day she chose to start from an easier working time (seconds), after a hard session.
 const LEVEL_HOLD = { '2026-12-22': 645 };
 function holdRung(sec){ let b = FIRST_OUT; for(let j = FIRST_OUT; j <= TOP; j++){ if(DUR[j] <= sec + 1e-9) b = j; } return b; }
-// From LONG_FROM, long sessions have fewer long reps, as in Julie's sample plans: two from 10 minutes, one from 15. 0 = the older plan.
+// From LONG_FROM, long sessions have fewer long reps, as in Julie's sample plans: two from 10 to 15 minutes, one above that. 0 = the older plan.
 const LONG_FROM = '2026-12-24';
-function longCount(date, sec){ return date >= LONG_FROM ? (sec >= 900 ? 1 : sec >= 600 ? 2 : 0) : 0; }
+function longCount(date, sec){ return date >= LONG_FROM ? (sec > 900 ? 1 : sec >= 600 ? 2 : 0) : 0; }
 function computeState(depList, startLevel, asOf){
   let level = depList.length && depList[0].level != null ? depList[0].level : startLevel, prevDate = null, alertRun = 0, alertConv = false, eased = null, restlessRun = 0;
   const dayStart = {}, backDay = {};
@@ -477,6 +477,8 @@ function planSlots(date, cap, dur0){
     const short = (role, f, i) => ({ role, f: f * (0.8 + 0.4 * rand01(date + '|s' + i)) });
     const slots = [short('warm', 0.02, 0), short('warm', 0.08, 1)];
     if(long === 2) slots.push({ role: 'T', f: 1 });
+    // Between 15 and 30 minutes a second big rep shrinks little by little, so the time out of the flat does not suddenly fall.
+    else if(dur0 < 1800) slots.push({ role: 'E', f: 1 - 0.9 * (dur0 - 900) / 900 });
     const mid = [0.2, 0.04, 0.12];
     for(let i = 0; slots.length < N - 1; i++) slots.push(short('E', mid[i % mid.length], i + 2));
     slots.push({ role: 'T', f: 1 });
