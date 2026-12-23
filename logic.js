@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '117';
+const LOGIC_VERSION = '118';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -149,7 +149,7 @@ function planOn(date){ return !!date && date >= PLAN_FROM; }
 const HARD_FRAC = 0.9, DAY_RATIO = 1.2;
 function isFineDate(d){ return d >= WIN_FROM; }
 function countsAsHard(e, level){ return e.step >= level || (isFineDate(e.date) && level >= FIRST_OUT && e.step >= FIRST_OUT && DUR[e.step] >= HARD_FRAC * DUR[level] - 1e-9); }   // for the tests only
-function runText(st){ if(st.planDay) return Math.min(st.dayGood, PLAN_GOOD) + ' of ' + PLAN_GOOD + ' working reps calm and awake today' + (st.dayBad ? ' · a wobble today, so no step-up tomorrow' : '');
+function runText(st){ if(st.planDay) return Math.min(st.dayGood, st.planNeed) + ' of ' + st.planNeed + ' working reps calm and awake today' + (st.dayBad ? ' · a wobble today, so no step-up tomorrow' : '');
   const G = st.winGood || WIN_GOOD, Z = st.winSize || WIN_SIZE; return st.winOn ? Math.min(st.win.good, G) + ' of ' + G + ' calm and awake, ' + Math.min(st.win.n, Z) + ' of ' + Z + ' working reps' : st.run + ' of ' + st.need + ' calm in a row'; }
 function restlessSkip(e){ return !!e && e.date >= RESTLESS_FROM && (e.tags || []).includes('Restless before') && (e.outcome === 'mild' || e.outcome === 'alert'); }
 function capV2a(level){ return level <= 5 ? 3 : level <= 11 ? 2 : level > GATE && DUR[level] <= 10 ? 2 : DUR[level] <= 60 ? 1 : DUR[level] <= 240 ? 2 : 1; }
@@ -185,16 +185,19 @@ function isLive(e){ return !e.voided; }
 // A day she chose to start from an easier working time (seconds), after a hard session.
 const LEVEL_HOLD = { '2026-12-22': 645 };
 function holdRung(sec){ let b = FIRST_OUT; for(let j = FIRST_OUT; j <= TOP; j++){ if(DUR[j] <= sec + 1e-9) b = j; } return b; }
+// From LONG_FROM, long sessions have fewer long reps, as in Julie's sample plans: two from 10 minutes, one from 15. 0 = the older plan.
+const LONG_FROM = '2026-12-24';
+function longCount(date, sec){ return date >= LONG_FROM ? (sec >= 900 ? 1 : sec >= 600 ? 2 : 0) : 0; }
 function computeState(depList, startLevel, asOf){
   let level = depList.length && depList[0].level != null ? depList[0].level : startLevel, prevDate = null, alertRun = 0, alertConv = false, eased = null, restlessRun = 0;
   const dayStart = {}, backDay = {};
   let win = [], rough = {}, dayAw = {}, run = 0, runDates = new Set(), runAwake = 0, wob = 0, wobMin = null, badStep = null, nextEasy = false, lastEvent = null, lastEasy = false;
   const adv = {}, drops = [];
   // Daily plan (Julie): a day done well moves her up for the next day. Good = calm and awake working reps; any wobble or upset that day blocks it.
-  const dg = {}, db = {}, da = {};
+  const dg = {}, db = {}, da = {}, dh = {};
   let goodLevel = null;   // her working time on the last day she was fully good (3 good working reps, no wobble)
   const settle = (d) => {
-    if(d != null && (dg[d] || 0) >= PLAN_GOOD && !db[d] && level >= FIRST_OUT && level < TOP){
+    if(d != null && (dg[d] || 0) >= (longCount(d, DUR[level]) || PLAN_GOOD) && !db[d] && !dh[d] && level >= FIRST_OUT && level < TOP){
       goodLevel = level;
       level = upRung(level, da[d] ? 1.08 : 1.15); run = 0; runDates = new Set(); runAwake = 0; dayAw = {}; win = []; wob = 0; wobMin = null; badStep = null; lastEvent = 'advance'; nextEasy = false; lastEasy = false;
     }
@@ -226,7 +229,10 @@ function computeState(depList, startLevel, asOf){
     } else if(oc === 'alert'){
       lastEvent = (e.date >= ALERT2_FROM && alertRun === 2) ? 'alert2' : 'alert';
       if(planRep) da[e.date] = 1;
-      if(planRep && hard && e.date >= SIGNS_FROM && !(e.tags||[]).includes('Asleep before')) dg[e.date] = (dg[e.date] || 0) + 1;   // stress signs do not hold the day back
+      if(planRep && hard && e.date >= SIGNS_FROM && !(e.tags||[]).includes('Asleep before')){
+        if(longCount(e.date, DUR[level])) dh[e.date] = 1;   // stress signs on a long rep hold her time: there are too few to move up on
+        else dg[e.date] = (dg[e.date] || 0) + 1;   // stress signs do not hold the day back
+      }
       if(hard && e.date >= WIN_FROM && level >= FIRST_OUT){ win.push('n'); if(win.length > winSize(e.date)) win.shift(); run = win.filter(x => x === 'g').length; }
     } else if(oc === 'calm'){
       wob = 0; wobMin = null;
@@ -289,7 +295,7 @@ function computeState(depList, startLevel, asOf){
   const winOn = level >= FIRST_OUT && ((asOf && asOf >= WIN_FROM) || (prevDate != null && prevDate >= WIN_FROM));
   if(winOn) run = win.filter(x => x === 'g').length;
   const fineNow = (asOf && asOf >= WIN_FROM) || (prevDate != null && prevDate >= WIN_FROM);
-  return { fine: !!fineNow, eased, level, run, runDays: level === GATE ? gateDays(dayAw) : runDates.size, gate: level === GATE, wob, nextEasy, lastEasy, lastEvent, alertConv, restlessRun, badStep, need: winOn ? winGood(asOf || prevDate) : need(level), winGood: winGood(asOf || prevDate), winSize: winSize(asOf || prevDate), planDay: level >= FIRST_OUT && planOn(asOf || prevDate), dayGood: dg[asOf || prevDate] || 0, dayBad: !!db[asOf || prevDate], drops, winOn, win: { n: win.length, good: win.filter(x => x === 'g').length } };
+  return { fine: !!fineNow, eased, level, run, runDays: level === GATE ? gateDays(dayAw) : runDates.size, gate: level === GATE, wob, nextEasy, lastEasy, lastEvent, alertConv, restlessRun, badStep, need: winOn ? winGood(asOf || prevDate) : need(level), winGood: winGood(asOf || prevDate), winSize: winSize(asOf || prevDate), planDay: level >= FIRST_OUT && planOn(asOf || prevDate), dayGood: dg[asOf || prevDate] || 0, dayBad: !!db[asOf || prevDate], planNeed: longCount(asOf || prevDate || '', DUR[level]) || PLAN_GOOD, drops, winOn, win: { n: win.length, good: win.filter(x => x === 'g').length } };
 }
 
 // A "baseline" entry says: my step is N from here on (set by hand). Reps before it no longer count.
@@ -450,7 +456,8 @@ function pickNext(st, minutes, seed, opts){
 const PLAN_COUNT_SET = { '2026-12-15': 9 };
 function planCount(date, dur0){
   // Julie's sample plans: 10 steps up to 7 min, 8 at 10 min, 6 from 15 to 25 min, 5 at 30 min. Fewer reps as the time grows.
-  const lo = dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 7 : 8, hi = dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 8 : 10;
+  const long = longCount(date, dur0);
+  const lo = long === 1 ? 5 : long === 2 ? 6 : dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 7 : 8, hi = long === 1 ? 5 : long === 2 ? 7 : dur0 >= 1800 ? 5 : dur0 >= 900 ? 6 : dur0 >= 600 ? 8 : 10;
   const range = hi - lo + 1;
   if(PLAN_COUNT_SET[date] != null && PLAN_COUNT_SET[date] >= lo && PLAN_COUNT_SET[date] <= hi) return PLAN_COUNT_SET[date];   // a day she chose herself
   const raw = d => lo + Math.floor(rand01(d + '|cnt') * range);
@@ -464,6 +471,17 @@ function planCount(date, dur0){
 // and the last two much shorter. The working reps (4) sit in the middle, never first and never last.
 function planSlots(date, cap, dur0){
   const N = planCount(date, dur0);
+  const long = longCount(date, dur0);
+  if(long){
+    // Short reps first, then the long one at the end. With two long reps, the other sits after the warm-ups.
+    const short = (role, f, i) => ({ role, f: f * (0.8 + 0.4 * rand01(date + '|s' + i)) });
+    const slots = [short('warm', 0.02, 0), short('warm', 0.08, 1)];
+    if(long === 2) slots.push({ role: 'T', f: 1 });
+    const mid = [0.2, 0.04, 0.12];
+    for(let i = 0; slots.length < N - 1; i++) slots.push(short('E', mid[i % mid.length], i + 2));
+    slots.push({ role: 'T', f: 1 });
+    return slots;
+  }
   const nWarm = N >= 8 ? 2 : 1, nEnd = N >= 6 ? 2 : 1, nWork = N >= 9 && rand01(date + '|nw') < 0.5 ? 4 : 3, nMix = Math.max(0, N - nWarm - nEnd - nWork);
   const slots = [];
   for(let i = 0; i < nWarm; i++) slots.push({ role: 'warm', f: 0.2 + 0.3 * rand01(date + '|f' + i) });
@@ -655,7 +673,8 @@ function coachMsg(ev, st){
     case 'restless': return st && st.restlessRun >= 2
       ? ['Restless again. Stop for now.', 'Two reps in a row started with her restless. Neither counts against her. Meet her needs first (a sniff walk, a chew, some play), then try again later when she settles on her own.']
       : ['She was restless before this rep.', 'It does not count against her and your count stays. Wait until she lies down and settles on her own before the next rep. If it happens again, stop for now.'];
-    case 'alert': if(st && st.planDay) return ['Stress signs.', 'Quiet, but she showed a sign (yawning, lip licking, water out of the blue, moving to the edge). The day carries on. A working rep like this still counts as good, and tomorrow\'s step-up is the smaller one (about 8%).'];
+    case 'alert': if(st && st.planDay && st.planNeed < PLAN_GOOD) return ['Stress signs.', 'Quiet, but she showed a sign. If this was a long rep, her time stays the same tomorrow. You can carry on if she has settled.'];
+      if(st && st.planDay) return ['Stress signs.', 'Quiet, but she showed a sign (yawning, lip licking, water out of the blue, moving to the edge). The day carries on. A working rep like this still counts as good, and tomorrow\'s step-up is the smaller one (about 8%).'];
       return st && st.winOn ? ['Alert.', 'Quiet, but she showed early stress signs. It counts as one of the 5 reps but not as a calm one. Repeat this step. If it happens again, the next rep is easier.'] : ['Alert.', 'Quiet, but she showed early stress signs. This rep does not count and your count stays. Repeat this step. If it happens again, the next rep is easier.'];
     case 'alert2': return ['Second alert in a row.', 'This rep does not count and your count stays. The next rep is easier, as a breather. A third alert in a row counts as a wobble.'];
     case 'wobble': if(st && st.fine && st.level >= FIRST_OUT) return [st.alertConv ? 'Third alert in a row.' : 'Wobble.', 'Her working time went back to ' + fmtSec(DUR[st.level]) + ' (about a quarter down, or back to her last fully good working time if that is closer). Repeat there for a few reps, and build back up slowly. This is what her edge looks like.'];

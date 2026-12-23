@@ -131,3 +131,31 @@ console.log('asleep slot ok');
   assert(L.stateFrom(b.concat(old1,old2),'home',e2).level<i,'before 8 Dec the flat 25% drop is unchanged');
 }
 console.log('step-up size ok');
+
+// Long sessions (from 24 Dec): one or two long reps.
+{
+  const L = require('../logic.js'); const assert = require('assert');
+  L.setPlanFrom('2026-11-02');
+  const at = sec => { for(let i = L.FIRST_OUT; i <= L.TOP; i++) if(L.DUR[i] >= sec) return i; return L.TOP; };
+  for(const [sec, long, lo, hi] of [[660, 2, 6, 7], [900, 1, 5, 5], [3600, 1, 5, 5]]){
+    let prev = null;
+    for(let d = 24; d <= 31; d++){
+      const sl = L.planSlots('2026-12-' + d, null, L.DUR[at(sec)]);
+      assert.strictEqual(sl.filter(x => x.role === 'T').length, long);
+      assert(sl.length >= lo && sl.length <= hi);
+      if(lo !== hi && prev != null) assert.notStrictEqual(sl.length, prev);
+      prev = sl.length;
+      assert.strictEqual(sl[sl.length - 1].role, 'T');
+    }
+  }
+  const run = (date, sec, outcome) => {
+    const lv = at(sec), t = new Date(date + 'T10:00:00').getTime();
+    const b = { id:'b', kind:'baseline', place:'home', date:'2026-12-01', createdAt:1, level:lv, from:0, outcome:'baseline', v:3 };
+    const r = { id:'r', kind:'dep', place:'home', date, step:lv, outcome, createdAt:t, tags:[], v:3 };
+    return L.computeState([b, r], lv, '2026-12-29').level - lv;
+  };
+  assert(run('2026-12-28', 960, 'calm') > 0, 'one calm long rep moves up from 15 min');
+  assert.strictEqual(run('2026-12-28', 960, 'alert'), 0, 'stress signs hold');
+  assert.strictEqual(run('2026-12-28', 660, 'calm'), 0, 'two needed from 10 min');
+  console.log('ok long sessions');
+}
