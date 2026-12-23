@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '120';
+const LOGIC_VERSION = '121';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -130,7 +130,7 @@ function upRung(level, target){
   const t = target || 1.08;
   if(level < FIRST_OUT || DUR[level] <= 0) return level + 1;
   let best = level + 1, bd = Infinity;
-  for(let j = level + 1; j <= TOP && DUR[j] <= DUR[level] * 1.2 + 1e-9; j++){
+  for(let j = level + 1; j <= TOP && DUR[j] <= DUR[level] * 1.2 + 1e-9 && (j === level + 1 || DUR[j] - DUR[level] <= (DUR[level] < 3600 ? 300 : 900)); j++){   // never more than 5 min at once under an hour (DeMartini), 15 min above
     const d = Math.abs(DUR[j] / DUR[level] - t);
     if(d <= bd + 1e-9){ bd = d; best = j; }   // a tie goes to the longer one
   }
