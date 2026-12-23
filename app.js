@@ -1,6 +1,6 @@
 // Churro tracker app. Uses logic.js (pure) and Supabase (sync + push queue).
 'use strict';
-const APP_VERSION = '119';
+const APP_VERSION = '120';
 const CFG = window.PT_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -207,7 +207,7 @@ const READY_MSGS = [
   ['Round two, fight! 🥊', 'Gently, of course. The next rep is ready.'],
   ['Ears up, rest over 🐾', 'Next rep is waiting. You two are doing great.'],
   ['Treat o\'clock? 🦴', 'Break finished. Come back for the next rep.'],
-  ['Back to the ladder 🪜', 'One more step up. Ready when you are.']
+  ['Back to training', 'One more step up. Ready when you are.']
 ];
 const FORGOT_MSGS = [
   ['Rep still open? ⏱️', 'Tap to log how she did.'],
@@ -279,7 +279,7 @@ function openDaySheet(){
     <div class="stack">${DAY_TYPES.map(([k,l,h]) => `<button class="out ${cur===k?'calm':''}" data-daytype="${k}"><b>${l}</b><span>${h}</span></button>`).join('')}</div>
     <span class="label" style="margin:2px 0 -4px">Where will you be?</span>
     <div class="chips three">${PLACES.map(([k,l]) => `<button class="chip" data-place="${k}" aria-pressed="${dayPlace()===k}">${l}</button>`).join('')}</div>
-    <div class="toggle"><div><b>Medicated today</b><span class="hint">Reps still get logged and counted for spacing, but they do not move the ladder.</span></div>
+    <div class="toggle"><div><b>Medicated today</b><span class="hint">Reps still get logged and counted for spacing, but they do not move her time up.</span></div>
       <button class="chip" id="medToggle" data-action="medtoggle" aria-pressed="${isMedicated()}">${isMedicated() ? 'Yes' : 'No'}</button></div>
     <div class="toggle"><div><b>Another day</b><span class="hint">Mark a day you forgot as medicated. Its reps stop counting toward her step.</span>
       <input type="date" id="medDate" max="${todayStr()}" value="${esc(ui.medDate || dateAdd(todayStr(), -1))}" style="margin-top:6px"></div>
@@ -450,7 +450,7 @@ function renderPos(){
   if(info.marks.length) legend.push('Red tick: where she needed to drop back. It goes away once she is past it.');
   $('posLegend').innerHTML = legend.map(t => `<div>${esc(t)}</div>`).join('');
   const note = $('posNote');
-  if(st.newPlace){ note.hidden = false; note.textContent = PLACE_NAME[place] + ' is new, so it has its own ladder and starts from the first step.'; }
+  if(st.newPlace){ note.hidden = false; note.textContent = PLACE_NAME[place] + ' is new, so it has its own progress and starts from the first step.'; }
   else note.hidden = true;
 }
 
@@ -576,7 +576,7 @@ function bannersHtml(step){
   let h = '';
   if(lsGet('pt-help-dismiss') !== todayStr()){
     const al = helpAlerts(liveEntries(), todayStr(), place);
-    if(al.length) h += `<div class="banner upset"><b>Worth getting advice.</b> ${al.map(esc).join(' ')} Talk to your behaviourist or vet, and share today's summary. This does not change the ladder. <button class="inl" data-action="helpdismiss">Dismiss for today</button></div>`;
+    if(al.length) h += `<div class="banner upset"><b>Worth getting advice.</b> ${al.map(esc).join(' ')} Talk to your behaviourist or vet, and share today's summary. This does not change her working time. <button class="inl" data-action="helpdismiss">Dismiss for today</button></div>`;
   }
   const todays = todayDeps();
   const last = todays.length ? todays[todays.length - 1] : null;
@@ -617,7 +617,7 @@ function sessionStop(st){
 function restDayStop(){ return dayType() === 'rest' && lsGet('pt-rest-ok') !== todayStr(); }
 function stopCard(){
   const st = stateNow(ladderEntries(), place);
-  if(restDayStop()) return ['Rest day', 'No training today', 'You marked today as a rest day. Days off give her and you a break, and the ladder keeps your place.', 'restok', 'Train anyway'];
+  if(restDayStop()) return ['Rest day', 'No training today', 'You marked today as a rest day. Days off give her and you a break, and the app keeps your place.', 'restok', 'Train anyway'];
   if(sessionStop(st)) return ['Two sessions done', 'That is enough for today', 'Two sessions is plenty at this stage. More will not speed things up, and she is better off with a calm rest of the day.', 'sesok', 'Keep training today'];
   if(eveningStop()) return ['Evening stop', 'Time to wind down', 'It is after 20:30. Evening training is fine when it suits you. Keep it short and calm, and let her settle well before bed.', 'eveok', 'Keep training tonight'];
   return null;
@@ -803,19 +803,21 @@ function renderLog(){
 function weekHtml(){
   const w = weekCompare(liveEntries(), todayStr(), place);
   if(!w.cur.reps && !w.prev.reps) return '';
-  const pct = s => s.reps ? Math.round(s.calm / s.reps * 100) + '%' : '-';
-  const diff = s => (s.end - s.start === 0 ? 'no change' : (s.end > s.start ? '+' : '') + (s.end - s.start) + ' step' + (Math.abs(s.end - s.start) === 1 ? '' : 's'));
+  const pct = x => x.reps ? Math.round(x.calm / x.reps * 100) + '%' : '-';
+  const secOf = lv => (lv >= FIRST_OUT ? DUR[lv] : 0);
+  const time = lv => (lv >= FIRST_OUT ? fmtSec(DUR[lv]) : stepTag(lv));
+  const change = x => { if(!x.trained) return '-'; const d = secOf(x.end) - secOf(x.start); return d === 0 ? 'no change' : (d > 0 ? '+' : '−') + fmtSec(Math.abs(d)); };
   const row = (l, c, p) => `<tr><td>${l}</td><td>${c}</td><td>${p}</td></tr>`;
-  return `<table class="wk"><tr><th></th><th>Last 7 days</th><th>Before that</th></tr>
+  return `<table class="wk"><tr><th></th><th>Last 7 days</th><th>7 days before</th></tr>
+      ${row('Working time gained', change(w.cur), change(w.prev))}
+      ${row('Longest working time', w.cur.trained ? time(w.cur.high) : '-', w.prev.trained ? time(w.prev.high) : '-')}
       ${row('Training days', w.cur.days, w.prev.days)}
       ${row('Reps', w.cur.reps, w.prev.reps)}
-      ${row('Calm', pct(w.cur), pct(w.prev))}
-      ${w.cur.alert || w.prev.alert ? row('Stress signs', w.cur.alert, w.prev.alert) : ''}
+      ${row('Calm reps', pct(w.cur), pct(w.prev))}
+      ${row('Stress signs', w.cur.alert, w.prev.alert)}
       ${row('Wobbles', w.cur.mild, w.prev.mild)}
       ${row('Upsets', w.cur.esc, w.prev.esc)}
-      ${row('Step change', diff(w.cur), diff(w.prev))}
-      ${row('Highest step', w.cur.trained ? stepLabel(w.cur.high) : '-', w.prev.trained ? stepLabel(w.prev.high) : '-')}
-    </table><div class="hint">Medicated and voided reps do not count toward the ladder, but are included in the rep counts.</div>`;
+    </table><div class="hint">Medicated and voided reps do not move her time up, but are included in the rep counts.</div>`;
 }
 function progressHtml(){
   const st0 = stateNow(ladderEntries(), place);
@@ -924,7 +926,7 @@ function renderMore(){
       <div class="chips">${['calm','alert','mild','escalated'].map(o => `<button class="chip" data-aout="${o}" aria-pressed="${a.outcome===o}">${OUT_NAME[o]}</button>`).join('')}<button class="chip" data-action="alonetraz" aria-pressed="${!!a.trazodone}">Trazodone given</button></div>
       <textarea class="note" id="aloneNote" placeholder="What happened? Dictate if you like.">${esc(a.notes || '')}</textarea>
       <button class="btn sm primary" data-action="alonesave">Save</button><button class="link" data-action="aloneclose">Cancel</button>`;
-  const step = `<div class="hint">Use this once to start where she really is, or to move by hand. Earlier reps stop counting toward the ladder.</div>
+  const step = `<div class="hint">Use this once to start where she really is, or to move by hand. Earlier reps stop counting.</div>
       <select class="txt" id="baseSel">${Array.from({length:TOP+1},(_,i) => `<option value="${i}" ${i===stateNow(ladderEntries(), place).level?'selected':''}>${i+1}. ${esc(stepLabel(i))}</option>`).join('')}</select>
       <button class="btn sm" data-action="setbase">Set step for ${esc(PLACE_NAME[place])}</button>`;
   const notif = `<div class="hint">${pushOn ? 'On for this device.' : perm === 'denied' ? 'Blocked in iOS settings for this app.' : perm === 'unsupported' ? 'Open this from the Home Screen icon to turn them on.' : 'Off on this device.'}</div>
@@ -1276,7 +1278,7 @@ document.addEventListener('click', ev => {
       putEntry({ v:3, id: uuid(), kind:'alone', date: todayStr(), createdAt: Date.now(), minutes: m, outcome: ui.alone.outcome, notes: $('aloneNote').value.trim(), trazodone: !!ui.alone.trazodone });
       ui.alone = null; render({ rep:true }); setStatus('Logged.'); break;
     }
-    case 'setbase': { const lv = parseInt($('baseSel').value, 10); if(!confirm('Set your step for ' + PLACE_NAME[place] + ' to: ' + stepLabel(lv) + '? Reps before now stop counting toward the ladder.')) break; putEntry({ v:3, id: uuid(), kind:'baseline', place, date: todayStr(), createdAt: Date.now(), level: lv, from: stateNow(ladderEntries(), place).level, outcome:'baseline', notes:'' }); render({ rep:true }); setStatus('Step set.'); break; }
+    case 'setbase': { const lv = parseInt($('baseSel').value, 10); if(!confirm('Set your step for ' + PLACE_NAME[place] + ' to: ' + stepLabel(lv) + '? Reps before now stop counting.')) break; putEntry({ v:3, id: uuid(), kind:'baseline', place, date: todayStr(), createdAt: Date.now(), level: lv, from: stateNow(ladderEntries(), place).level, outcome:'baseline', notes:'' }); render({ rep:true }); setStatus('Step set.'); break; }
     case 'pushon': enablePush(); break;
     case 'pushtest': testPush(); break;
     case 'export': exportBackup(); break;
