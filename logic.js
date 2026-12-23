@@ -1,4 +1,4 @@
-const LOGIC_VERSION = '121';
+const LOGIC_VERSION = '122';
 // Pure training logic. No DOM, no network. Loaded by index.html and tested in node.
 // One ladder. Steps 0-5: a cue while she watches. 6-12: cues while she is behind the closed door. 13 and up: seconds spent outside.
 // Time outside per step. Every step has a stable id ('out.<seconds>'), so inserting steps never changes saved history.
@@ -187,6 +187,7 @@ const LEVEL_HOLD = { '2026-12-22': 645 };
 function holdRung(sec){ let b = FIRST_OUT; for(let j = FIRST_OUT; j <= TOP; j++){ if(DUR[j] <= sec + 1e-9) b = j; } return b; }
 // From LONG_FROM, long sessions have fewer long reps, as in Julie's sample plans: two from 10 to 15 minutes, one above that. 0 = the older plan.
 const LONG_FROM = '2026-12-24';
+const SMALL_STEP_FROM = '2026-12-23';   // days from here move up 10% after a clean day, 5% after stress signs
 function longCount(date, sec){ return date >= LONG_FROM ? (sec > 900 ? 1 : sec >= 600 ? 2 : 0) : 0; }
 function computeState(depList, startLevel, asOf){
   let level = depList.length && depList[0].level != null ? depList[0].level : startLevel, prevDate = null, alertRun = 0, alertConv = false, eased = null, restlessRun = 0;
@@ -199,7 +200,7 @@ function computeState(depList, startLevel, asOf){
   const settle = (d) => {
     if(d != null && (dg[d] || 0) >= (longCount(d, DUR[level]) || PLAN_GOOD) && !db[d] && !dh[d] && level >= FIRST_OUT && level < TOP){
       goodLevel = level;
-      level = upRung(level, da[d] ? 1.08 : 1.15); run = 0; runDates = new Set(); runAwake = 0; dayAw = {}; win = []; wob = 0; wobMin = null; badStep = null; lastEvent = 'advance'; nextEasy = false; lastEasy = false;
+      level = upRung(level, d >= SMALL_STEP_FROM ? (da[d] ? 1.05 : 1.10) : (da[d] ? 1.08 : 1.15)); run = 0; runDates = new Set(); runAwake = 0; dayAw = {}; win = []; wob = 0; wobMin = null; badStep = null; lastEvent = 'advance'; nextEasy = false; lastEasy = false;
     }
   };
   for(const e of depList){
@@ -676,7 +677,7 @@ function coachMsg(ev, st){
       ? ['Restless again. Stop for now.', 'Two reps in a row started with her restless. Neither counts against her. Meet her needs first (a sniff walk, a chew, some play), then try again later when she settles on her own.']
       : ['She was restless before this rep.', 'It does not count against her and your count stays. Wait until she lies down and settles on her own before the next rep. If it happens again, stop for now.'];
     case 'alert': if(st && st.planDay && st.planNeed < PLAN_GOOD) return ['Stress signs.', 'Quiet, but she showed a sign. If this was a long rep, her time stays the same tomorrow. You can carry on if she has settled.'];
-      if(st && st.planDay) return ['Stress signs.', 'Quiet, but she showed a sign (yawning, lip licking, water out of the blue, moving to the edge). The day carries on. A working rep like this still counts as good, and tomorrow\'s step-up is the smaller one (about 8%).'];
+      if(st && st.planDay) return ['Stress signs.', 'Quiet, but she showed a sign (yawning, lip licking, water out of the blue, moving to the edge). The day carries on. A working rep like this still counts as good, and tomorrow\'s step-up is the smaller one (about 5%).'];
       return st && st.winOn ? ['Alert.', 'Quiet, but she showed early stress signs. It counts as one of the 5 reps but not as a calm one. Repeat this step. If it happens again, the next rep is easier.'] : ['Alert.', 'Quiet, but she showed early stress signs. This rep does not count and your count stays. Repeat this step. If it happens again, the next rep is easier.'];
     case 'alert2': return ['Second alert in a row.', 'This rep does not count and your count stays. The next rep is easier, as a breather. A third alert in a row counts as a wobble.'];
     case 'wobble': if(st && st.fine && st.level >= FIRST_OUT) return [st.alertConv ? 'Third alert in a row.' : 'Wobble.', 'Her working time went back to ' + fmtSec(DUR[st.level]) + ' (about a quarter down, or back to her last fully good working time if that is closer). Repeat there for a few reps, and build back up slowly. This is what her edge looks like.'];
