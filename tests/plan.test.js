@@ -150,7 +150,7 @@ console.log('step-up size ok');
   }
   const run = (date, sec, outcome) => {
     const lv = at(sec), t = new Date(date + 'T10:00:00').getTime();
-    const b = { id:'b', kind:'baseline', place:'home', date:'2026-12-01', createdAt:1, level:lv, from:0, outcome:'baseline', v:3 };
+    const b = { id:'b', kind:'baseline', place:'home', date:'2026-12-27', createdAt:1, level:lv, from:0, outcome:'baseline', v:3 };
     const r = { id:'r', kind:'dep', place:'home', date, step:lv, outcome, createdAt:t, tags:[], v:3 };
     return L.computeState([b, r], lv, '2026-12-29').level - lv;
   };
